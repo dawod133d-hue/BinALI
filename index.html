@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>MTF Radar — USDT Only (100%) — PWA</title>
+<style>
+:root{--bg:#0b1220;--card:#0f1a2b;--ink:#e5eefb;--muted:#9fb3c8;--accent:#facc15;--ok:#22c55e;--bad:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#0b1220,#09101c);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Noto Sans",sans-serif}
+.container{max-width:1280px;margin:22px auto;padding:0 14px}
+.card{background:#0f1a2b;border:1px solid #10243e;border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,button,input{background:#0b1728;border:1px solid #1c2f4a;color:var(--ink);border-radius:10px;padding:8px 10px}
+button{cursor:pointer}
+.badge{background:#10243e;border:1px solid #1c2f4a;border-radius:12px;padding:8px 10px;color:#9fb3c8}
+.small{font-size:.9rem;color:#9fb3c8}
+.toast{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;z-index:9999}
+.toast .t{background:#0b1728;border:1px solid #1c2f4a;padding:8px 10px;border-radius:10px}
+.tbl{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{border:1px solid #1c2f4a;padding:6px 8px;text-align:center}
+.kv{display:grid;grid-template-columns:200px 1fr;gap:6px}
+.kv div:nth-child(odd){color:#9fb3c8}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#6b7280;margin-inline:6px}
+.dot.pulse{background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 16px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+#lockSound{position:fixed;left:12px;bottom:12px;background:#7c2d12;color:#fff;padding:8px 10px;border-radius:10px;border:1px solid #a53a17;display:none}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>MTF Radar (USDT فقط) — تأكيد 100% — PWA</h2>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnInstall" style="display:none">أضِف للشاشة الرئيسية</button>
+      <button id="btnPerm">طلب الإشعار</button>
+      <button id="btnStart">تشغيل الرادار</button>
+      <button id="btnStop">إيقاف</button>
+      <button id="btnTestSound">اختبار الصوت</button>
+      <button id="btnTestNotif">اختبار الإشعار</button>
+      <button id="btnTestSignal">اختبار إشارة 100%</button>
+      <span class="badge">الحالة: <span id="radarState">متوقف</span> <span class="dot" id="dot"></span></span>
+    </div>
+    <div class="kv" style="margin-top:10px">
+      <div>عدد الرموز لكل دورة (USDT)</div><div><input id="inpN" type="number" min="5" max="80" step="1" value="30"/></div>
+      <div>مضاعف حجم الكسر (30m)</div><div><input id="inpVol" type="number" step="0.1" min="1" value="1.8"/></div>
+      <div>هامش ATR على وقف 4h</div><div><input id="inpATR" type="number" step="0.1" min="0" value="0.5"/></div>
+      <div>نسبة الهدف إذا لا يوجد قياس</div><div><input id="inpStep" type="number" step="0.1" min="0.1" value="0.5"/> %</div>
+      <div>الفاصل بين الدورات (ثوانٍ)</div><div><input id="inpGap" type="number" min="10" step="1" value="25"/></div>
+      <div>الصوت</div><div><select id="inpAud"><option value="on" selected>مفعّل</option><option value="off">معطّل</option></select></div>
+      <div>وضع الصوت</div><div><span id="audioStatus">مقفول</span></div>
+      <div>إذن الإشعار</div><div><span id="notifStatus">غير معروف</span></div>
+      <div>دورات مكتملة</div><div><span id="cycles">0</span></div>
+      <div>إشارات خلال آخر دورة</div><div><span id="signals">0</span></div>
+      <div>آخر دورة (ms)</div><div><span id="lastDur">—</span></div>
+    </div>
+    <div class="small" style="margin-top:8px">
+      **لـ iPhone (iOS 16.4+):** للحصول على إشعارات خلفية، ثبّت التطبيق كـ PWA على الشاشة الرئيسية (زر “أضِف للشاشة الرئيسية”) ثم فعّل الإشعارات. الصوت يعمل أثناء فتح التطبيق؛ إشعارات الخلفية تستخدم نغمة النظام (لا يمكن تخصيصها).
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>آخر إشارات</strong>
+    <table class="tbl" id="tbl">
+      <thead><tr><th>الوقت</th><th>الرمز</th><th>الاتجاه</th><th>الدخول</th><th>وقف 4س</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T6</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="small" id="log"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<div id="lockSound">الصوت مقفول حسب المتصفح — انقر هنا/أي مكان لتفعيله</div>
+
+<script>
+// ===== PWA install prompt =====
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault(); deferredPrompt=e; document.getElementById('btnInstall').style.display='inline-block';
+});
+document.getElementById('btnInstall').addEventListener('click', async ()=>{
+  if(deferredPrompt){ deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; document.getElementById('btnInstall').style.display='none'; }
+});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./service-worker.js').then(()=>console.log('SW registered'));
+}
+
+// ===== Helpers =====
+const $=id=>document.getElementById(id);
+const toast=m=>{const t=document.createElement('div');t.className='t';t.textContent=m;$('toast').appendChild(t);setTimeout(()=>t.remove(),4500);};
+const fmt=(n,p=6)=>{const x=Number(n);return isFinite(x)?x.toFixed(p):String(n);};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const now=()=>new Date().toLocaleTimeString();
+
+// ==== Audio unlock ====
+let ac=null,gainNode=null,unlocked=false;
+function updateAudioStatus(){ $('audioStatus').textContent = unlocked? 'مفعّل' : 'مقفول'; }
+function ensureAudio(){
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx){ unlocked=false; updateAudioStatus(); return false; }
+    if(!ac){ ac=new Ctx(); gainNode=ac.createGain(); gainNode.gain.value=0.7; gainNode.connect(ac.destination); }
+    if(ac.state==='suspended'){ ac.resume(); }
+    unlocked = (ac.state==='running');
+  }catch(e){ unlocked=false; }
+  $('lockSound').style.display = unlocked? 'none':'block';
+  updateAudioStatus(); return unlocked;
+}
+function unlockListeners(){
+  const h=()=>{ if(ensureAudio()){ document.removeEventListener('pointerdown',h); document.removeEventListener('keydown',h); $('lockSound').style.display='none'; toast('تم تفعيل الصوت'); } };
+  document.addEventListener('pointerdown',h); document.addEventListener('keydown',h); $('lockSound').addEventListener('click',h);
+}
+function beep(freq=930,dur=0.22){
+  if($('inpAud').value!=='on') return;
+  if(!ensureAudio()) return;
+  try{ const o=ac.createOscillator(), g=ac.createGain(); o.type='sine'; o.frequency.value=freq; o.connect(g); g.connect(gainNode);
+       const t0=ac.currentTime; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.09,t0+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+       o.start(t0); o.stop(t0+dur+0.02); }catch(e){}
+}
+const ding3=()=>{beep(930,0.22); setTimeout(()=>beep(930,0.22),160); setTimeout(()=>beep(930,0.22),320);};
+
+// ==== Indicators ====
+const SMA=(a,n)=>{let s=0,m=Math.min(n,a.length); for(let i=a.length-m;i<a.length;i++) s+=a[i]; return s/Math.max(1,m);};
+const EMA=(a,n)=>{ if(a.length<n) return SMA(a,Math.min(n,a.length)); let k=2/(n+1),e=SMA(a.slice(0,n),n); for(let i=n;i<a.length;i++) e=a[i]*k+e*(1-k); return e; };
+const ATR=(kl,n=14)=>{ if(kl.length<2) return 0; const tr=[]; for(let i=1;i<kl.length;i++){const hi=+kl[i][2],lo=+kl[i][3],cp=+kl[i-1][4]; tr.push(Math.max(hi-lo,Math.abs(hi-cp),Math.abs(lo-cp)));} let s=0,m=Math.min(n,tr.length); for(let i=tr.length-m;i<tr.length;i++) s+=tr[i]; return s/Math.max(1,m); };
+const RSI=(cl,n=14)=>{ if(cl.length<n+2) return null; let g=0,l=0; for(let i=1;i<=n;i++){const d=cl[i]-cl[i-1]; g+=Math.max(d,0); l+=Math.max(-d,0);} g/=n;l/=n; for(let i=n+1;i<cl.length;i++){const d=cl[i]-cl[i-1]; g=(g*(n-1)+Math.max(d,0))/n; l=(l*(n-1)+Math.max(-d,0))/n;} const rs=l===0?100:g/l; return 100-(100/(1+rs)); };
+const structureHL=(kl,look=50)=>{const cl=kl.slice(-look).map(x=>+x[4]); let up=0,dn=0; for(let i=2;i<cl.length;i++){ if(cl[i]>cl[i-1]&&cl[i-1]>cl[i-2]) up++; if(cl[i]<cl[i-1]&&cl[i-1]<cl[i-2]) dn++; } return up>dn?'UP':dn>up?'DOWN':'FLAT';};
+const volumeSpike=(v,m)=> v.at(-1) >= m*SMA(v,20);
+const detectDouble=(cl,atr,side)=>{ const tol=atr; const seg=cl.slice(-120); if(seg.length<20) return null; const piv=side==='BOTTOM'?Math.min:Math.max; const ext=piv(...seg); const i1=seg.lastIndexOf(ext); const seg2=seg.slice(0,Math.max(0,i1-5)); if(seg2.length<10) return null; const ext2=piv(...seg2); if(Math.abs(ext-ext2)<=tol){ const rest=seg.slice(Math.min(i1,seg2.length)+1); if(rest.length<5) return null; const neck=side==='BOTTOM'?Math.max(...rest):Math.min(...rest); return {type:side==='BOTTOM'?'DBL_BOTTOM':'DBL_TOP', neckline:neck, measure:Math.abs(neck-ext)};} return null;};
+const detectTriangle=(hi,lo)=>{ const N=80,H=hi.slice(-N),L=lo.slice(-N); if(H.length<20||L.length<20) return null; const topFall=H[0]>H.at(-1), botRise=L[0]<L.at(-1); const flatTop=Math.abs(SMA(H,10)-SMA(H,60))<(SMA(H,60)*0.002); const flatBot=Math.abs(SMA(L,10)-SMA(L,60))<(SMA(L,60)*0.002); const h=Math.max(...H)-Math.min(...L); if(topFall&&botRise) return {type:'SYM_TRI',height:h}; if(flatTop&&botRise) return {type:'ASC_TRI',height:h}; if(topFall&&flatBot) return {type:'DESC_TRI',height:h}; return null; };
+
+// ==== Strict 100% signal ====
+function buildSignalStrict(data, cfg){
+  const close=kl=>kl.map(x=>+x[4]), vol=kl=>kl.map(x=>+x[5]);
+  const {kl4h,kl1h,kl30,kl15,kl5} = data;
+  const c4=close(kl4h), c1=close(kl1h), c30=close(kl30), c15=close(kl15), c5=close(kl5);
+  const atr4=ATR(kl4h,14);
+
+  const bias4 = (structureHL(kl4h,50)==='UP'   && c4.at(-1)>EMA(c4,200)) ? 'UP' :
+                (structureHL(kl4h,50)==='DOWN' && c4.at(-1)<EMA(c4,200)) ? 'DOWN' : 'FLAT';
+  const r1=RSI(c1,14);
+  const bias1 = (r1 && r1>50 && c1.at(-1)>EMA(c1,200)) ? 'UP' :
+                (r1 && r1<50 && c1.at(-1)<EMA(c1,200)) ? 'DOWN' : 'FLAT';
+
+  const dblB=detectDouble(c30, atr4, 'BOTTOM');
+  const dblT=detectDouble(c30, atr4, 'TOP');
+  const tri = detectTriangle(kl30.map(x=>+x[2]), kl30.map(x=>+x[3]));
+  const last30=c30.at(-1), last15=c15.at(-1), last5=c5.at(-1);
+  const ema50_15=EMA(c15,50), ema50_5=EMA(c5,50);
+  const ok15L = RSI(c15,14)>50 && last15>ema50_15;
+  const ok15S = RSI(c15,14)<50 && last15<ema50_15;
+  const ok5L  = RSI(c5,14)>50 && last5>ema50_5;
+  const ok5S  = RSI(c5,14)<50 && last5<ema50_5;
+
+  let longOK=false, shortOK=false, neckline=null, measure=0;
+  if(bias4==='UP' && bias1==='UP'){
+    const patLong = (dblB && last30>dblB.neckline) || (tri && tri.type!=='DESC_TRI');
+    const volOK   = volumeSpike(kl30.map(x=>+x[5]), cfg.volSpike);
+    if(patLong && volOK && ok15L && ok5L){ longOK=true; neckline=dblB?dblB.neckline:last30; measure=dblB?dblB.measure:(tri?tri.height:0); }
+  }
+  if(bias4==='DOWN' && bias1==='DOWN'){
+    const patShort= (dblT && last30<dblT.neckline) || (tri && tri.type!=='ASC_TRI');
+    const volOK   = volumeSpike(kl30.map(x=>+x[5]), cfg.volSpike);
+    if(patShort && volOK && ok15S && ok5S){ shortOK=true; neckline=dblT?dblT.neckline:last30; measure=dblT?dblT.measure:(tri?tri.height:0); }
+  }
+  if(!(longOK||shortOK)) return null;
+  const side = longOK? 'LONG':'SHORT';
+  const entry = data.lastPrice || last30;
+  const sl = side==='LONG'? (+kl4h.at(-2)[3] - cfg.atrBuffer*atr4) : (+kl4h.at(-2)[2] + cfg.atrBuffer*atr4);
+  const mm = measure>0? measure : Math.abs(entry - neckline);
+  const tg = mm>0 ? [0.382,0.5,0.618,1,1.272,1.618].map(x=> side==='LONG'? entry + x*mm : entry - x*mm)
+                  : [1,2,3,4,5,6].map(k=> side==='LONG'? entry*(1+k*(cfg.tgtStep/100)) : entry*(1-k*(cfg.tgtStep/100)));
+  return {side, entry, stop: sl, targets: tg};
+}
+
+// ==== Fetch ====
+const fetchK=(sym,tf,lim)=>fetch('https://api.binance.com/api/v3/klines?symbol='+sym+'&interval='+tf+'&limit='+lim).then(r=>r.json());
+
+async function scanSymbol(sym, cfg){
+  let lp=null; try{ const j=await (await fetch('https://api.binance.com/api/v3/ticker/price?symbol='+sym)).json(); lp=parseFloat(j.price||j.p); }catch(e){}
+  const data = { lastPrice: lp || null,
+                 kl4h: await fetchK(sym,'4h',220),
+                 kl1h: await fetchK(sym,'1h',220),
+                 kl30: await fetchK(sym,'30m',240),
+                 kl15: await fetchK(sym,'15m',240),
+                 kl5:  await fetchK(sym,'5m',240)};
+  return buildSignalStrict(data, cfg);
+}
+
+// ==== USDT symbols ====
+async function usdtSymbols(n){
+  let info={}, stat=[];
+  try{ info=await (await fetch('https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT')).json(); }catch(e){}
+  try{ stat=await (await fetch('https://api.binance.com/api/v3/ticker/24hr')).json(); }catch(e){}
+  const okUsdt=new Set();
+  if(info.symbols){ for(const s of info.symbols){ if(s.status==='TRADING' && s.quoteAsset==='USDT' && !/(UP|DOWN|BULL|BEAR)$/.test(s.baseAsset||'')){ okUsdt.add(s.symbol); } } }
+  const rows=(stat||[]).filter(x=>okUsdt.has(x.symbol)).map(x=>({sym:x.symbol,qv:parseFloat(x.quoteVolume||'0')}));
+  rows.sort((a,b)=>b.qv-a.qv);
+  const list = rows.slice(0, Math.max(5, parseInt(document.getElementById('inpN').value||'30',10))).map(x=>x.sym);
+  return list.length? list : ['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','TRXUSDT'];
+}
+
+// ==== Radar loop with status ====
+let running=false, cycles=0;
+async function startRadar(){
+  ensureAudio(); unlockListeners();
+  running=true; document.getElementById('radarState').textContent='يعمل'; document.getElementById('dot').classList.add('pulse'); document.getElementById('signals').textContent='0';
+  const cfg={ volSpike: parseFloat(document.getElementById('inpVol').value||'1.8'), atrBuffer: parseFloat(document.getElementById('inpATR').value||'0.5'), tgtStep: parseFloat(document.getElementById('inpStep').value||'0.5') };
+  toast('بدأ الرادار (USDT فقط)');
+  while(running){
+    const t0=performance.now();
+    let hitCount=0;
+    const list = await usdtSymbols();
+    for(let i=0;i<list.length && running;i++){
+      const s=list[i];
+      try{
+        const sig = await scanSymbol(s, cfg);
+        if(sig){
+          hitCount++;
+          const tr=document.createElement('tr');
+          tr.innerHTML='<td>'+now()+'</td><td>'+s+'</td><td>'+(sig.side==='LONG'?'BUY ⬆︎':'SELL ⬇︎')+'</td><td>'+fmt(sig.entry)+'</td><td>'+fmt(sig.stop)+'</td>'
+                       + sig.targets.map(x=>'<td>'+fmt(x)+'</td>').join('');
+          document.getElementById('tbl').querySelector('tbody').prepend(tr);
+          toast('🚨 '+s+' — '+(sig.side==='LONG'?'BUY':'SELL')+' • دخول '+fmt(sig.entry));
+          ding3();
+          try{
+            if(Notification.permission==='granted'){
+              (await navigator.serviceWorker.getRegistration())?.showNotification('🚨 100% — '+s, { body: (sig.side==='LONG'?'BUY':'SELL')+' • دخول '+fmt(sig.entry)+' • وقف '+fmt(sig.stop)+' • T1 '+fmt(sig.targets[0])+' … T6 '+fmt(sig.targets[5]), icon:'./icon-192.png' });
+            }
+          }catch(e){}
+        }
+      }catch(e){ document.getElementById('log').textContent='خطأ: '+(e.message||e); }
+      await sleep(150);
+    }
+    const dt=Math.round(performance.now()-t0);
+    cycles++; document.getElementById('cycles').textContent=String(cycles); document.getElementById('signals').textContent=String(hitCount); document.getElementById('lastDur').textContent=String(dt);
+    const gap=Math.max(10, parseInt(document.getElementById('inpGap').value||'25',10));
+    for(let t=gap; t>0 && running; t--){ document.getElementById('radarState').textContent='يعمل (استراحة '+t+'s)'; await sleep(1000); }
+    document.getElementById('radarState').textContent='يعمل';
+  }
+}
+function stopRadar(){ running=false; document.getElementById('radarState').textContent='متوقف'; document.getElementById('dot').classList.remove('pulse'); toast('تم الإيقاف'); }
+
+// ==== Tests ====
+function testSound(){ ensureAudio(); ding3(); toast('اختبار الصوت ✓'); }
+async function testNotif(){
+  try{
+    const reg = await navigator.serviceWorker.getRegistration();
+    if(Notification.permission!=='granted'){
+      const st = await Notification.requestPermission();
+      document.getElementById('notifStatus').textContent=st;
+      if(st==='granted'){ reg?.showNotification('اختبار إشعار ✓', { body:'هذا إشعار تجريبي من PWA', icon:'./icon-192.png' }); }
+      else toast('لم يتم السماح بالإشعار');
+    } else {
+      reg?.showNotification('اختبار إشعار ✓', { body:'هذا إشعار تجريبي من PWA', icon:'./icon-192.png' });
+    }
+  }catch(e){ toast('تعذر إرسال إشعار'); }
+}
+async function testSignal(){
+  ensureAudio();
+  const sym='BTCUSDT';
+  let lp=25000; try{ const j=await (await fetch('https://api.binance.com/api/v3/ticker/price?symbol='+sym)).json(); lp=parseFloat(j.price||j.p)||lp; }catch(e){}
+  const sl=lp*0.99; const tg=[1,2,3,4,5,6].map(k=>lp*(1+k*0.005));
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td>'+now()+'</td><td>'+sym+'</td><td>BUY ⬆︎</td><td>'+fmt(lp)+'</td><td>'+fmt(sl)+'</td>'+tg.map(x=>'<td>'+fmt(x)+'</td>').join('');
+  document.getElementById('tbl').querySelector('tbody').prepend(tr);
+  toast('🚨 (اختبار) '+sym+' — BUY • دخول '+fmt(lp));
+  ding3();
+  try{ (await navigator.serviceWorker.getRegistration())?.showNotification('🚨 (اختبار) 100% — '+sym, { body: 'BUY • دخول '+fmt(lp)+' • وقف '+fmt(sl), icon:'./icon-192.png' }); }catch(e){}
+}
+
+// ==== Boot ====
+document.addEventListener('DOMContentLoaded', ()=>{
+  unlockListeners();
+  document.getElementById('notifStatus').textContent = (typeof Notification==='undefined') ? 'غير مدعوم' : Notification.permission;
+  updateAudioStatus();
+  document.getElementById('btnPerm').addEventListener('click', async ()=>{
+    try{ const st = await Notification.requestPermission(); document.getElementById('notifStatus').textContent=st; toast('إذن: '+st); }catch(e){ toast('تعذر طلب الإذن'); }
+  });
+  document.getElementById('btnStart').addEventListener('click', ()=>{ if(!running){ startRadar(); } });
+  document.getElementById('btnStop').addEventListener('click', stopRadar);
+  document.getElementById('btnTestSound').addEventListener('click', testSound);
+  document.getElementById('btnTestNotif').addEventListener('click', testNotif);
+  document.getElementById('btnTestSignal').addEventListener('click', testSignal);
+  document.getElementById('lockSound').style.display='block';
+});
+</script>
+</body>
+</html>
